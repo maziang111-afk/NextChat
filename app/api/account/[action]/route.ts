@@ -17,7 +17,7 @@ import {
   writeAccountSession,
 } from "../session";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Context = { params: { action: string } };
