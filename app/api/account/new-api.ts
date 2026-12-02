@@ -72,8 +72,14 @@ export function usesAccountRelay(baseUrl?: string) {
 
 async function call(
   path: string,
-  options: { body?: object; access?: string; session?: AuthData } = {},
+  options: {
+    body?: object;
+    access?: string;
+    session?: AuthData;
+    timeoutMs?: number;
+  } = {},
 ) {
+  const route = path.split("?")[0];
   const headers = new Headers({ Accept: "application/json" });
   if (options.body) headers.set("Content-Type", "application/json");
   if (options.access) headers.set("Authorization", "Bearer " + options.access);
@@ -82,6 +88,11 @@ async function call(
     headers.set("X-Auth-Session", options.session.sid);
     headers.set("Origin", apiOrigin());
   }
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? 10_000,
+  );
   try {
     const response = await fetch(apiOrigin() + path, {
       method: options.body ? "POST" : "GET",
@@ -89,17 +100,27 @@ async function call(
       body: options.body ? JSON.stringify(options.body) : undefined,
       cache: "no-store",
       redirect: "error",
-      signal: AbortSignal.timeout(10_000),
+      signal: controller.signal,
     });
     if (response.status === 429)
       throw new AccountError(429, "操作过于频繁，请稍后再试。");
     if (response.status === 401 || response.status === 403)
       return { response, data: undefined, success: false };
-    if (!response.ok) throw new Error("Unsuccessful upstream response");
+    if (!response.ok) {
+      console.warn("[Account gateway] HTTP error", route, response.status);
+      throw new AccountError(502, "账号服务暂时不可用，请稍后重试。");
+    }
     return { response, ...envelope.parse(await response.json()) };
   } catch (error) {
     if (error instanceof AccountError) throw error;
+    console.warn(
+      "[Account gateway] Request failed",
+      route,
+      error instanceof Error ? error.name : "UnknownError",
+    );
     throw new AccountError(502, "账号服务暂时不可用，请稍后重试。");
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
@@ -122,12 +143,17 @@ function authData(response: Response, value: unknown): AuthData {
 }
 
 export function publicAccount(user: AccountUser) {
-  return { username: user.username, balanceUsd: user.quota / quotaPerDollar };
+  return {
+    id: user.id,
+    username: user.username,
+    balanceUsd: user.quota / quotaPerDollar,
+  };
 }
 
 export async function sendCode(email: string) {
   const result = await call(
     "/api/verification?email=" + encodeURIComponent(email),
+    { timeoutMs: 30_000 },
   );
   if (!result.success)
     throw new AccountError(400, "验证码发送失败，请检查邮箱或稍后重试。");

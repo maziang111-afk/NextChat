@@ -12,6 +12,7 @@ import { downloadAs, readFromFile } from "../utils";
 import { showToast } from "../components/ui-lib";
 import Locale from "../locales";
 import { createSyncClient, ProviderType } from "../utils/cloud";
+import { useAccountStore } from "./account";
 
 export interface WebDavConfig {
   server: string;
@@ -47,6 +48,7 @@ export const useSyncStore = createPersistStore(
   DEFAULT_SYNC_STATE,
   (set, get) => ({
     cloudSync() {
+      if (useAccountStore.getState().user) return false;
       const config = get()[get().provider];
       return Object.values(config).every((c) => c.toString().length > 0);
     },
@@ -68,7 +70,9 @@ export const useSyncStore = createPersistStore(
     },
 
     async import() {
+      const accountId = useAccountStore.getState().user?.id;
       const rawContent = await readFromFile();
+      if (useAccountStore.getState().user?.id !== accountId) return;
 
       try {
         const remoteState = JSON.parse(rawContent) as AppState;
@@ -89,6 +93,8 @@ export const useSyncStore = createPersistStore(
     },
 
     async sync() {
+      if (useAccountStore.getState().user)
+        throw new Error("个人账号聊天记录保存在当前浏览器。");
       const localState = getLocalAppState();
       const provider = get().provider;
       const config = get()[provider];
@@ -96,6 +102,8 @@ export const useSyncStore = createPersistStore(
 
       try {
         const remoteState = await client.get(config.username);
+        if (useAccountStore.getState().user)
+          throw new Error("账号已切换，请重新同步。");
         if (!remoteState || remoteState === "") {
           await client.set(config.username, JSON.stringify(localState));
           console.log(
@@ -103,9 +111,7 @@ export const useSyncStore = createPersistStore(
           );
           return;
         } else {
-          const parsedRemoteState = JSON.parse(
-            await client.get(config.username),
-          ) as AppState;
+          const parsedRemoteState = JSON.parse(remoteState) as AppState;
           mergeAppState(localState, parsedRemoteState);
           setLocalAppState(localState);
         }

@@ -7,6 +7,7 @@ import {
 
 import { indexedDBStorage } from "@/app/utils/indexedDB-storage";
 import { nanoid } from "nanoid";
+import { useStore } from "zustand";
 import type {
   ClientApi,
   MultimodalContent,
@@ -30,10 +31,11 @@ import {
 } from "../constant";
 import Locale, { getLang } from "../locales";
 import { prettyObject } from "../utils/format";
-import { createPersistStore } from "../utils/store";
+import { createPersistStoreFactory } from "../utils/store";
 import { estimateTokenLength } from "../utils/token";
 import { ModelConfig, ModelType, useAppConfig } from "./config";
 import { useAccessStore } from "./access";
+import { useAccountStore } from "./account";
 import { collectModelsWithDefaultModel } from "../utils/model";
 import { createEmptyMask, Mask } from "./mask";
 import { executeMcpAction, getAllTools, isMcpEnabled } from "../mcp/actions";
@@ -223,20 +225,24 @@ async function getMcpSystemPrompt(accessCode: string): Promise<string> {
   return MCP_SYSTEM_TEMPLATE.replace("{{ MCP_TOOLS }}", toolsStr);
 }
 
-const DEFAULT_CHAT_STATE = {
+const createDefaultChatState = () => ({
   sessions: [createEmptySession()],
   currentSessionIndex: 0,
   lastInput: "",
-};
+});
 
-export const useChatStore = createPersistStore(
-  DEFAULT_CHAT_STATE,
+const createChatStore = createPersistStoreFactory(
+  createDefaultChatState,
   (set, _get) => {
     function get() {
       return {
         ..._get(),
         ...methods,
       };
+    }
+
+    function isCurrentChatStore() {
+      return useChatStore.getState().onUserInput === methods.onUserInput;
     }
 
     const methods = {
@@ -398,6 +404,7 @@ export const useChatStore = createPersistStore(
         });
 
         get().updateStat(message, targetSession);
+        if (!isCurrentChatStore()) return;
 
         get().checkMcpJson(message);
 
@@ -441,6 +448,7 @@ export const useChatStore = createPersistStore(
 
         // get recent messages
         const recentMessages = await get().getMessagesWithMemory();
+        if (!isCurrentChatStore()) return;
         const sendMessages = recentMessages.concat(userMessage);
         const messageIndex = session.messages.length + 1;
 
@@ -846,6 +854,7 @@ export const useChatStore = createPersistStore(
                 useAccessStore.getState().accessCode,
               )
                 .then((result) => {
+                  if (!isCurrentChatStore()) return;
                   console.log("[MCP Response]", result);
                   const mcpResponse =
                     typeof result === "object"
@@ -873,9 +882,9 @@ export const useChatStore = createPersistStore(
     version: 3.3,
     migrate(persistedState, version) {
       const state = persistedState as any;
-      const newState = JSON.parse(
-        JSON.stringify(state),
-      ) as typeof DEFAULT_CHAT_STATE;
+      const newState = JSON.parse(JSON.stringify(state)) as ReturnType<
+        typeof createDefaultChatState
+      >;
 
       if (version < 2) {
         newState.sessions = [];
@@ -939,3 +948,42 @@ export const useChatStore = createPersistStore(
     },
   },
 );
+
+const browserChats = createChatStore();
+const accountChats = new Map<number, typeof browserChats>();
+
+function chatsFor(accountId?: number) {
+  if (accountId === undefined) return browserChats;
+  let store = accountChats.get(accountId);
+  if (!store) {
+    store = createChatStore(`${StoreKey.Chat}:account:${accountId}`);
+    accountChats.set(accountId, store);
+  }
+  return store;
+}
+
+type ChatState = ReturnType<typeof browserChats.getState>;
+
+function useCurrentChats(): ChatState;
+function useCurrentChats<T>(selector: (state: ChatState) => T): T;
+function useCurrentChats<T>(selector?: (state: ChatState) => T) {
+  const accountId = useAccountStore((state) => state.user?.id);
+  return useStore<typeof browserChats, ChatState | T>(
+    chatsFor(accountId),
+    selector ?? ((state) => state),
+  );
+}
+
+function currentChats() {
+  return chatsFor(useAccountStore.getState().user?.id);
+}
+
+export const useChatStore = Object.assign(useCurrentChats, {
+  getState: () => currentChats().getState(),
+  setState: (...args: Parameters<typeof browserChats.setState>) =>
+    currentChats().setState(...args),
+});
+
+useAccountStore.subscribe((state, previous) => {
+  if (state.user?.id !== previous.user?.id) ChatControllerPool.stopAll();
+});

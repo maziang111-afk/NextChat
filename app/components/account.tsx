@@ -112,6 +112,7 @@ export function AccountEntry() {
                   type="email"
                   autoComplete="email"
                   required
+                  readOnly={sending}
                   value={email}
                   onChange={(event) => setEmail(event.currentTarget.value)}
                 />

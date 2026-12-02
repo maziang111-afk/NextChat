@@ -76,3 +76,12 @@ export function createPersistStore<T extends object, M>(
     ),
   );
 }
+
+export function createPersistStoreFactory<T extends object, M>(
+  defaultState: () => T,
+  methods: Parameters<typeof createPersistStore<T, M>>[1],
+  options: Parameters<typeof createPersistStore<T, M>>[2],
+) {
+  return (name = options.name) =>
+    createPersistStore(defaultState(), methods, { ...options, name });
+}

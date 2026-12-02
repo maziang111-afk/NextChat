@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getServerSideConfig } from "../config/server";
 import md5 from "spark-md5";
 import { ACCESS_CODE_PREFIX, ModelProvider, OpenaiPath } from "../constant";
+import { ACCOUNT_CHAT_HEADER } from "../config/site";
 import {
   AccountError,
   refreshSession,
@@ -40,12 +41,16 @@ export async function authOpenAI(
   subpath: string,
 ): Promise<OpenAIAuth> {
   const { apiKey } = parseApiKey(req.headers.get("Authorization") ?? "");
+  const requestedAccount = req.headers.get(ACCOUNT_CHAT_HEADER);
   if (
     !apiKey &&
     (subpath === OpenaiPath.ChatPath || subpath === OpenaiPath.ListModelPath) &&
     usesAccountRelay(getServerSideConfig().baseUrl)
   ) {
     const session = await readAccountSession(req);
+    if (requestedAccount && String(session?.id ?? "") !== requestedAccount) {
+      return { error: true, msg: "账号已切换，请刷新后重试。", status: 401 };
+    }
     if (session) {
       try {
         const active = await refreshSession(session);
@@ -68,6 +73,9 @@ export async function authOpenAI(
         };
       }
     }
+  }
+  if (requestedAccount) {
+    return { error: true, msg: "暂时无法验证账号。", status: 401 };
   }
   const legacy = auth(req, ModelProvider.GPT);
   return legacy.error

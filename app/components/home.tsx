@@ -2,7 +2,7 @@
 
 require("../polyfill");
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import styles from "./home.module.scss";
 
 import BotIcon from "../icons/nextchat-bot.svg";
@@ -28,7 +28,7 @@ import { useAppConfig } from "../store/config";
 import { AuthPage } from "./auth";
 import { getClientConfig } from "../config/client";
 import { type ClientApi, getClientApi } from "../client/api";
-import { useAccessStore } from "../store";
+import { useAccessStore, useChatStore } from "../store";
 import clsx from "clsx";
 import { initializeMcpSystem, isMcpEnabled } from "../mcp/actions";
 import { useAccountStore } from "../store/account";
@@ -168,6 +168,7 @@ function Screen() {
   const [query] = useSearchParams();
   const access = useAccessStore();
   const { user, ready, error, refresh } = useAccountStore();
+  const chatsReady = useChatStore((state) => state._hasHydrated);
   const [configReady, setConfigReady] = useState(false);
   const [fastPending, setFastPending] = useState(false);
   const accountEnabled = configReady && access.accountEnabled;
@@ -234,11 +235,12 @@ function Screen() {
     }
     if (accountEnabled && (isAuth || (!user && !legacy)))
       return <AccountEntry />;
+    if (user && !chatsReady) return <Loading noLogo />;
     if (isAuth) return <AuthPage />;
     if (isSd) return <Sd />;
     if (isSdNew) return <Sd />;
     return (
-      <>
+      <Fragment key={user?.id ?? "browser"}>
         <SideBar
           className={clsx({
             [styles["sidebar-show"]]: isHome,
@@ -256,7 +258,7 @@ function Screen() {
             <Route path={Path.McpMarket} element={<McpMarketPage />} />
           </Routes>
         </WindowContent>
-      </>
+      </Fragment>
     );
   };
 

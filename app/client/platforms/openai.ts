@@ -1,6 +1,7 @@
 "use client";
 // azure and openai, using same models. so using same LLMApi.
 import {
+  ACCESS_CODE_PREFIX,
   ApiPath,
   OPENAI_BASE_URL,
   DEFAULT_MODELS,
@@ -9,6 +10,7 @@ import {
   REQUEST_TIMEOUT_MS,
   ServiceProvider,
 } from "@/app/constant";
+import { ACCOUNT_CHAT_HEADER } from "@/app/config/site";
 import {
   ChatMessageTool,
   useAccessStore,
@@ -186,6 +188,7 @@ export class ChatGPTApi implements LLMApi {
   }
 
   async chat(options: ChatOptions) {
+    const accountId = useAccountStore.getState().user?.id;
     const modelConfig = {
       ...useAppConfig.getState().modelConfig,
       ...useChatStore.getState().currentSession().mask.modelConfig,
@@ -303,6 +306,18 @@ export class ChatGPTApi implements LLMApi {
           isDalle3 ? OpenaiPath.ImagePath : OpenaiPath.ChatPath,
         );
       }
+      if (accountId !== useAccountStore.getState().user?.id) {
+        throw new Error("账号已切换，请重新发送消息。");
+      }
+      const headers = getHeaders(false, chatPath);
+      if (
+        accountId !== undefined &&
+        chatPath === `${ApiPath.OpenAI}/${OpenaiPath.ChatPath}` &&
+        (!headers.Authorization ||
+          headers.Authorization.startsWith(`Bearer ${ACCESS_CODE_PREFIX}`))
+      ) {
+        headers[ACCOUNT_CHAT_HEADER] = String(accountId);
+      }
       if (shouldStream) {
         let index = -1;
         const [tools, funcs] = usePluginStore
@@ -314,7 +329,7 @@ export class ChatGPTApi implements LLMApi {
         streamWithThink(
           chatPath,
           requestPayload,
-          getHeaders(false, chatPath),
+          headers,
           tools as any,
           funcs,
           controller,
@@ -407,7 +422,7 @@ export class ChatGPTApi implements LLMApi {
           method: "POST",
           body: JSON.stringify(requestPayload),
           signal: controller.signal,
-          headers: getHeaders(false, chatPath),
+          headers,
         };
 
         // make a fetch request
