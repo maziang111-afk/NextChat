@@ -6,6 +6,7 @@ import { SITE_NAME } from "../config/site";
 import { Path } from "../constant";
 import { accountRequest, useAccountStore } from "../store/account";
 import { useAccessStore } from "../store/access";
+import { importBrowserChats } from "../store/chat";
 import styles from "./account.module.scss";
 
 function message(error: unknown) {
@@ -283,6 +284,27 @@ export function AccountPanel({ narrow }: { narrow: boolean }) {
           </button>
           <button disabled={busy} onClick={doLogout}>
             退出登录
+          </button>
+          <button
+            disabled={busy}
+            title="将当前浏览器的旧聊天复制到此账号，保留原记录。共用设备请先确认旧记录属于自己。"
+            onClick={() => {
+              if (
+                !window.confirm(
+                  "将此浏览器的旧聊天复制到当前账号？请确认这些记录属于你。原记录会保留。",
+                )
+              )
+                return;
+              try {
+                setNotice(
+                  `已导入 ${importBrowserChats()} 个旧聊天，原记录已保留。`,
+                );
+              } catch (error) {
+                setError(message(error));
+              }
+            }}
+          >
+            导入旧浏览器聊天
           </button>
         </div>
       )}

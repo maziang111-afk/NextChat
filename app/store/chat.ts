@@ -978,6 +978,27 @@ function currentChats() {
   return chatsFor(useAccountStore.getState().user?.id);
 }
 
+// Explicitly copy legacy history; never claim it automatically for an account.
+export function importBrowserChats() {
+  const accountId = useAccountStore.getState().user?.id;
+  if (accountId === undefined) throw new Error("请先登录个人账号。");
+  const target = chatsFor(accountId);
+  if (!browserChats.getState()._hasHydrated || !target.getState()._hasHydrated)
+    throw new Error("聊天记录正在加载，请稍后重试。");
+  const existing = new Set(
+    target.getState().sessions.map((session) => session.id),
+  );
+  const imported = browserChats
+    .getState()
+    .sessions.filter(
+      (session) => session.messages.length > 0 && !existing.has(session.id),
+    );
+  target.getState().update((state) => {
+    state.sessions.push(...JSON.parse(JSON.stringify(imported)));
+  });
+  return imported.length;
+}
+
 export const useChatStore = Object.assign(useCurrentChats, {
   getState: () => currentChats().getState(),
   setState: (...args: Parameters<typeof browserChats.setState>) =>

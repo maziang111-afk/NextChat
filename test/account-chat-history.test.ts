@@ -1,5 +1,9 @@
 import { useAccountStore } from "../app/store/account";
-import { useChatStore } from "../app/store/chat";
+import {
+  createMessage,
+  importBrowserChats,
+  useChatStore,
+} from "../app/store/chat";
 import { StoreKey } from "../app/constant";
 
 it("keeps existing browser chats and each account's chats separate", async () => {
@@ -51,4 +55,37 @@ it("keeps existing browser chats and each account's chats separate", async () =>
     "second draft",
   );
   setUser(null);
+});
+
+it("copies legacy conversations only on request, without duplicates or sharing references", async () => {
+  useAccountStore.getState().setUser(null);
+  const legacy = useChatStore.getState();
+  legacy.updateTargetSession(legacy.currentSession(), (session) => {
+    session.topic = "legacy conversation";
+    session.messages = [createMessage({ content: "old message" })];
+  });
+  const legacyId = legacy.currentSession().id;
+  useAccountStore
+    .getState()
+    .setUser({ id: 53, username: "importer", balanceUsd: 0 });
+  for (
+    let attempt = 0;
+    attempt < 20 && !useChatStore.getState()._hasHydrated;
+    attempt++
+  )
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(useChatStore.getState().sessions.some((s) => s.id === legacyId)).toBe(
+    false,
+  );
+  expect(importBrowserChats()).toBe(1);
+  expect(importBrowserChats()).toBe(0);
+  const imported = useChatStore
+    .getState()
+    .sessions.find((s) => s.id === legacyId)!;
+  expect(imported.messages[0].content).toBe("old message");
+  expect(imported).not.toBe(legacy.currentSession());
+  imported.messages[0].content = "changed copy";
+  expect(legacy.currentSession().messages[0].content).toBe("old message");
+  useAccountStore.getState().setUser(null);
+  expect(() => importBrowserChats()).toThrow("请先登录");
 });
