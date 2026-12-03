@@ -1,4 +1,6 @@
 import { getClientConfig } from "../config/client";
+import { ACCOUNT_CHAT_HEADER } from "../config/site";
+import { useAccountStore } from "../store/account";
 import {
   ACCESS_CODE_PREFIX,
   ApiPath,
@@ -252,6 +254,16 @@ export function getHeaders(ignoreHeaders: boolean = false, target?: string) {
       "Content-Type": "application/json",
       Accept: "application/json",
     };
+  }
+
+  const account = useAccountStore.getState().user;
+  if (
+    account &&
+    (target === `${ApiPath.OpenAI}/${OpenaiPath.ChatPath}` ||
+      target === `${ApiPath.OpenAI}/${OpenaiPath.ListModelPath}`)
+  ) {
+    headers[ACCOUNT_CHAT_HEADER] = String(account.id);
+    return headers;
   }
 
   // A pilot card belongs to the site's own chat proxy, not provider adapters.

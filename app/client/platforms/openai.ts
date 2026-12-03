@@ -87,6 +87,12 @@ export class ChatGPTApi implements LLMApi {
 
   path(path: string): string {
     const accessStore = useAccessStore.getState();
+    if (
+      useAccountStore.getState().user &&
+      (path === OpenaiPath.ChatPath || path === OpenaiPath.ListModelPath)
+    ) {
+      return `${ApiPath.OpenAI}/${path}`;
+    }
     if (accessStore.pilotApiKey) return `${ApiPath.OpenAI}/${path}`;
 
     let baseUrl = "";
