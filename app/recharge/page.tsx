@@ -14,6 +14,11 @@ export default function RechargeGuide() {
       <h1>{RECHARGE_GUIDE_LABEL}</h1>
       <h2>购买兑换码</h2>
       <p>
+        <strong>请先登录 iDataRiver 再下单，勿用游客身份购买。</strong>
+        店铺不发送取码邮件。知道下单联系方式的人也能查询游客订单。
+        请保密保存订单号和订单链接，取码后尽快兑换。
+      </p>
+      <p>
         <a
           href={RECHARGE_SHOP_URL}
           target="_blank"
@@ -33,12 +38,25 @@ export default function RechargeGuide() {
       </p>
       <h2>三步完成个人充值</h2>
       <ol>
-        <li>点击「购买兑换码」，在店铺付款并获取兑换码。</li>
+        <li>
+          点击「购买兑换码」，登录店铺并选择面额。付款后返回订单页复制兑换码。
+        </li>
         <li>
           返回本站，<Link href="/#/auth">登录或注册个人账号</Link>。
         </li>
         <li>在聊天左侧栏点击「兑换充值」，粘贴兑换码并确认，余额立即到账。</li>
       </ol>
+      <p>
+        找回兑换码时，请用下单账号登录 iDataRiver，打开
+        <a
+          href="https://www.idatariver.com/console/txn"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          控制台的「交易」
+        </a>
+        ，选择「订单」，点击已完成的订单号。已付款请勿重复购买。
+      </p>
       <p>
         个人充值额度绑定在个人账号下，与公共体验访问码及公共体验额度相互独立。
         兑换后请在侧栏核对最新余额，并妥善保管兑换码与购买订单。
